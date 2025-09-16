@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Model of Economic Interdependence</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chosen Palette: Calm Harmony -->
+    <!-- Application Structure Plan: A two-part SPA. Part 1 is an interactive mind map where users click nodes to learn about concepts. Part 2 is a simulation where users select a "disruption scenario" (from the lesson plan) and watch the ripple effects animate on the mind map, with step-by-step explanations. This structure transforms the static presentation into an active learning experience, moving from theory (the map) to application (the simulation), which is optimal for user understanding and engagement. -->
+    <!-- Visualization & Content Choices: Mind Map: Goal=Organize/Inform, Method=HTML divs over a Canvas for lines, Interaction=Click to show info panel. Justification=More accessible and responsive than a static image, allows rich content per node. Simulation: Goal=Show Change/Relationships, Method=JS-driven highlighting of map nodes + dynamic text panel, Interaction=User initiates scenario, follows animated steps. Justification=Directly gamifies the source lesson plan, making the abstract concept of interdependence tangible and easy to follow. NO SVG/Mermaid used. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #FDFBF8; /* Warm neutral background */
+            color: #333;
+        }
+        .mindmap-node {
+            position: absolute;
+            text-align: center;
+            padding: 8px 12px;
+            border-radius: 9999px;
+            border: 2px solid;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            z-index: 10;
+        }
+        .root-node {
+            background-color: #E0E7FF; /* Light blue */
+            border-color: #6366F1;
+            font-weight: 700;
+            font-size: 1.1rem;
+        }
+        .main-node {
+            background-color: #D1FAE5; /* Light teal/green */
+            border-color: #10B981;
+            font-weight: 500;
+        }
+        .sub-node {
+            background-color: #FEF3C7; /* Light orange/yellow */
+            border-color: #F59E0B;
+            font-size: 0.8rem;
+        }
+        .mindmap-node:hover {
+            transform: scale(1.05);
+            box-shadow: 0 10px 15px rgba(0,0,0,0.1);
+        }
+        .highlight-path {
+            border-width: 4px;
+            border-color: #EF4444; /* Red for highlighting */
+            transform: scale(1.1);
+            z-index: 20;
+        }
+        #info-panel, #simulation-panel {
+            transition: opacity 0.5s, transform 0.5s;
+        }
+    </style>
+</head>
+<body class="antialiased">
+    <div class="container mx-auto px-4 py-8 md:py-12">
+        <header class="text-center mb-12">
+            <h1 class="text-4xl md:text-5xl font-bold text-indigo-600">The Concept of Economic Interdependence</h1>
+            <p class="mt-4 text-lg text-gray-600 max-w-3xl mx-auto">An interactive model based on the IB DP Economics Framework. Explore the connections and simulate real-world events.</p>
+        </header>
+
+        <main>
+            <!-- Section 1: Interactive Mind Map -->
+            <section id="explore" class="mb-16">
+                <h2 class="text-3xl font-bold text-center mb-2">Explore the Concept</h2>
+                <p class="text-center text-gray-500 mb-8">Click on any concept below to learn more about its role in the global economy.</p>
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+                    <div id="mindmap-container" class="lg:col-span-2 relative w-full h-[600px] md:h-[700px] bg-white rounded-2xl shadow-lg border">
+                        <canvas id="mindmap-canvas" class="absolute top-0 left-0 w-full h-full z-0"></canvas>
+                        <!-- Nodes will be injected here by JS -->
+                    </div>
+                    <div id="info-panel-container" class="lg:col-span-1">
+                         <div id="info-panel" class="bg-white p-6 rounded-2xl shadow-lg border opacity-0 transform translate-y-4 sticky top-8">
+                            <h3 id="info-title" class="text-xl font-bold text-indigo-600 mb-2">Select a Concept</h3>
+                            <p id="info-description" class="text-gray-700">Click on a bubble in the diagram to see its definition and connection to the IB DP Economics syllabus.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Section 2: Simulation -->
+            <section id="apply" class="py-12 bg-gray-50 rounded-2xl">
+                 <h2 class="text-3xl font-bold text-center mb-2">Apply the Concept</h2>
+                <p class="text-center text-gray-500 mb-8 max-w-2xl mx-auto">Run a simulation to see how a single disruption can cause ripple effects across the entire interdependent system.</p>
+
+                <div class="text-center mb-8">
+                    <div id="scenario-buttons" class="flex flex-wrap justify-center gap-4">
+                        <button data-scenario="coffee" class="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-full shadow-md hover:bg-indigo-700 transition">Simulate Coffee Crop Failure</button>
+                        <button data-scenario="minerals" class="px-6 py-3 bg-teal-600 text-white font-semibold rounded-full shadow-md hover:bg-teal-700 transition">Simulate Mineral Export Ban</button>
+                        <button data-scenario="tech" class="px-6 py-3 bg-amber-600 text-white font-semibold rounded-full shadow-md hover:bg-amber-700 transition">Simulate Tech Breakthrough</button>
+                         <button id="reset-button" class="px-6 py-3 bg-gray-400 text-white font-semibold rounded-full shadow-md hover:bg-gray-500 transition hidden">Reset Simulation</button>
+                    </div>
+                </div>
+                
+                <div id="simulation-panel" class="max-w-4xl mx-auto mt-8 bg-white p-6 rounded-2xl shadow-lg border opacity-0 transform translate-y-4">
+                    <h3 id="simulation-title" class="text-2xl font-bold text-gray-800 mb-4 text-center"></h3>
+                    <div id="simulation-steps" class="space-y-4">
+                        <!-- Simulation steps will be injected here -->
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const mindmapData = {
+                nodes: {
+                    'A': { id: 'A', text: 'INTERDEPENDENCE', type: 'root', x: 50, y: 50, w: 180, h: 60 },
+                    'B1': { id: 'B1', text: 'International Trade', type: 'main', x: 50, y: 15, w: 160, h: 50 },
+                    'B1_1': { id: 'B1_1', text: 'Comparative Advantage', type: 'sub', x: 30, y: 5, w: 150, h: 45 },
+                    'B1_2': { id: 'B1_2', text: 'Protectionism', type: 'sub', x: 50, y: 0, w: 120, h: 40 },
+                    'B1_3': { id: 'B1_3', text: 'WTO', type: 'sub', x: 70, y: 5, w: 80, h: 40 },
+                    'B2': { id: 'B2', text: 'Globalization', type: 'main', x: 85, y: 35, w: 140, h: 50 },
+                    'B2_1': { id: 'B2_1', text: 'MNCs', type: 'sub', x: 95, y: 18, w: 80, h: 40 },
+                    'B2_2': { id: 'B2_2', text: 'FDI', type: 'sub', x: 100, y: 35, w: 80, h: 40 },
+                    'B2_3': { id: 'B2_3', text: 'Capital Flows', type: 'sub', x: 95, y: 52, w: 130, h: 40 },
+                    'B3': { id: 'B3', text: 'Economic Integration & Dev.', type: 'main', x: 80, y: 75, w: 200, h: 50 },
+                    'B3_1': { id: 'B3_1', text: 'Trading Blocs', type: 'sub', x: 95, y: 90, w: 130, h: 40 },
+                    'B3_2': { id: 'B3_2', text: 'LDCs', type: 'sub', x: 80, y: 98, w: 80, h: 40 },
+                    'B3_3': { id: 'B3_3', text: 'Balance of Payments', type: 'sub', x: 60, y: 95, w: 160, h: 45 },
+                    'B4': { id: 'B4', text: 'Government Intervention', type: 'main', x: 20, y: 75, w: 190, h: 50 },
+                    'B4_1': { id: 'B4_1', text: 'Opportunity Cost', type: 'sub', x: 5, y: 90, w: 140, h: 40 },
+                    'B4_2': { id: 'B4_2', text: 'Fiscal Policy', type: 'sub', x: 20, y: 98, w: 120, h: 40 },
+                    'B4_3': { id: 'B4_3', text: 'Subsidies/Taxes', type: 'sub', x: 38, y: 95, w: 140, h: 40 },
+                    'B5': { id: 'B5', text: 'Sustainability', type: 'main', x: 15, y: 35, w: 140, h: 50 },
+                    'B5_1': { id: 'B5_1', text: 'Negative Externalities', type: 'sub', x: 5, y: 18, w: 160, h: 45 },
+                    'B5_2': { id: 'B5_2', text: 'SDGs', type: 'sub', x: 0, y: 35, w: 80, h: 40 },
+                    'B5_3': { id: 'B5_3', text: 'Common Access Resources', type: 'sub', x: 5, y: 52, w: 180, h: 45 },
+                },
+                connections: [
+                    ['A', 'B1'], ['A', 'B2'], ['A', 'B3'], ['A', 'B4'], ['A', 'B5'],
+                    ['B1', 'B1_1'], ['B1', 'B1_2'], ['B1', 'B1_3'],
+                    ['B2', 'B2_1'], ['B2', 'B2_2'], ['B2', 'B2_3'],
+                    ['B3', 'B3_1'], ['B3', 'B3_2'], ['B3', 'B3_3'],
+                    ['B4', 'B4_1'], ['B4', 'B4_2'], ['B4', 'B4_3'],
+                    ['B5', 'B5_1'], ['B5', 'B5_2'], ['B5', 'B5_3'],
+                ]
+            };
+            
+            const infoContent = {
+                'A': { title: 'Interdependence', description: 'The core concept that economic agents worldwide are mutually reliant. No economic decision happens in isolation, creating a complex web of global connections.' },
+                'B1': { title: 'International Trade', description: 'The exchange of goods and services between countries. This is the primary engine of economic interdependence, driven by specialization.' },
+                'B1_1': { title: 'Comparative Advantage', description: 'The principle that countries should specialize in producing goods where they have a lower opportunity cost, creating the theoretical basis for mutually beneficial trade.' },
+                'B1_2': { title: 'Protectionism', description: 'Policies like tariffs and quotas that restrict international trade. They are an attempt to manage interdependence but often cause disruptive ripple effects.' },
+                'B2': { title: 'Globalization', description: 'The process of increasing interconnectedness between countries, driven by trade, investment, and technology. It is the intensification of interdependence.' },
+                'B3': { title: 'Economic Integration & Development', description: 'The process whereby countries coordinate to reduce trade barriers and the challenges faced by developing nations within the global system.'},
+                'B4': { title: 'Government Intervention', description: 'Actions taken by governments that influence the economy. These domestic policies have significant international consequences in an interdependent world.' },
+                'B5': { title: 'Sustainability', description: 'Meeting present needs without compromising the ability of future generations. Global issues like climate change create profound environmental interdependence.' },
+            };
+
+            const simulationData = {
+                coffee: {
+                    title: 'Scenario: Severe Coffee Crop Failure in Colombia',
+                    steps: [
+                        { nodeId: 'B5_1', text: '<strong>Step 1: The Shock.</strong> A severe frost, a climate-related event, is a form of negative externality affecting a key agricultural resource.' },
+                        { nodeId: 'B1', text: '<strong>Step 2: Trade Disruption.</strong> The global supply of coffee plummets, drastically impacting international trade flows and causing prices to spike worldwide.' },
+                        { nodeId: 'B2_1', text: '<strong>Step 3: Impact on MNCs.</strong> Multinational coffee chains (like Starbucks, Nestlé) face soaring input costs, squeezing their profits and forcing them to raise consumer prices.' },
+                        { nodeId: 'B3_2', text: '<strong>Step 4: Effect on LDCs.</strong> Other coffee-producing LDCs might see a short-term income boost, but coffee-dependent economies that import coffee face higher costs. Colombian farmers face devastation.' },
+                    ]
+                },
+                minerals: {
+                    title: 'Scenario: Ban on Rare Earth Mineral Exports',
+                    steps: [
+                        { nodeId: 'B4', text: '<strong>Step 1: The Policy.</strong> A government intervenes directly in the market by enacting a protectionist-style export ban to support domestic industry.' },
+                        { nodeId: 'B1_2', text: '<strong>Step 2: Trade Barrier.</strong> This act of protectionism immediately removes a critical supplier from the world market, disrupting global tech supply chains.' },
+                        { nodeId: 'B2_1', text: '<strong>Step 3: MNCs Scramble.</strong> MNCs in tech and automotive sectors (like Apple, Tesla) that rely on these minerals face production halts and must find alternative, more expensive suppliers.' },
+                        { nodeId: 'B2_2', text: '<strong>Step 4: FDI Shifts.</strong> Foreign Direct Investment may shift away from the protectionist country and towards other nations that have mineral reserves, reshaping global investment patterns.' },
+                    ]
+                },
+                tech: {
+                    title: 'Scenario: Breakthrough in Battery Technology',
+                    steps: [
+                        { nodeId: 'B2', text: '<strong>Step 1: Innovation.</strong> A technological breakthrough in one country, a key aspect of globalization, creates a new global standard.' },
+                        { nodeId: 'B1_1', text: '<strong>Step 2: New Advantage.</strong> The innovating country gains a massive comparative advantage in a high-value industry, leading to a surge in exports.' },
+                        { nodeId: 'B2_3', text: '<strong>Step 3: Capital Flows.</strong> Huge amounts of capital flow into the country and its companies to scale up production, strengthening its currency.' },
+                        { nodeId: 'B5', text: '<strong>Step 4: Sustainability Impact.</strong> The widespread adoption of cheaper, better batteries accelerates the global transition to renewable energy and electric vehicles, positively impacting sustainability goals.' },
+                    ]
+                }
+            };
+
+            const container = document.getElementById('mindmap-container');
+            const canvas = document.getElementById('mindmap-canvas');
+            const ctx = canvas.getContext('2d');
+            let currentAnimation = null;
+
+            function setupMindmap() {
+                const rect = container.getBoundingClientRect();
+                canvas.width = rect.width;
+                canvas.height = rect.height;
+
+                container.innerHTML = ''; // Clear existing nodes
+                container.appendChild(canvas);
+
+                Object.values(mindmapData.nodes).forEach(node => {
+                    const nodeEl = document.createElement('div');
+                    nodeEl.id = `node-${node.id}`;
+                    nodeEl.className = `mindmap-node ${node.type}-node`;
+                    nodeEl.style.left = `${node.x}%`;
+                    nodeEl.style.top = `${node.y}%`;
+                    nodeEl.style.width = `${node.w}px`;
+                    nodeEl.style.minHeight = `${node.h}px`;
+                    nodeEl.style.transform = 'translate(-50%, -50%)';
+                    nodeEl.innerHTML = node.text;
+                    nodeEl.addEventListener('click', () => showInfo(node.id));
+                    container.appendChild(nodeEl);
+                });
+                
+                drawConnections();
+            }
+
+            function drawConnections() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.strokeStyle = '#9CA3AF'; // Gray color for lines
+                ctx.lineWidth = 2;
+
+                mindmapData.connections.forEach(([fromId, toId]) => {
+                    const fromNode = document.getElementById(`node-${fromId}`);
+                    const toNode = document.getElementById(`node-${toId}`);
+                    if (fromNode && toNode) {
+                        const fromRect = fromNode.getBoundingClientRect();
+                        const toRect = toNode.getBoundingClientRect();
+                        const containerRect = container.getBoundingClientRect();
+
+                        const fromX = fromRect.left + fromRect.width / 2 - containerRect.left;
+                        const fromY = fromRect.top + fromRect.height / 2 - containerRect.top;
+                        const toX = toRect.left + toRect.width / 2 - containerRect.left;
+                        const toY = toRect.top + toRect.height / 2 - containerRect.top;
+
+                        ctx.beginPath();
+                        ctx.moveTo(fromX, fromY);
+                        ctx.lineTo(toX, toY);
+                        ctx.stroke();
+                    }
+                });
+            }
+
+            function showInfo(nodeId) {
+                const content = infoContent[nodeId] || infoContent[nodeId.charAt(0)]; // Fallback to main category
+                if (content) {
+                    const infoPanel = document.getElementById('info-panel');
+                    document.getElementById('info-title').textContent = content.title;
+                    document.getElementById('info-description').textContent = content.description;
+                    infoPanel.style.opacity = 1;
+                    infoPanel.style.transform = 'translateY(0)';
+                }
+            }
+
+            function runSimulation(scenarioKey) {
+                if (currentAnimation) clearInterval(currentAnimation);
+                resetHighlights();
+
+                const scenario = simulationData[scenarioKey];
+                const simulationPanel = document.getElementById('simulation-panel');
+                const simulationTitle = document.getElementById('simulation-title');
+                const simulationStepsContainer = document.getElementById('simulation-steps');
+
+                simulationTitle.textContent = scenario.title;
+                simulationStepsContainer.innerHTML = '';
+                simulationPanel.style.opacity = 1;
+                simulationPanel.style.transform = 'translateY(0)';
+                
+                document.getElementById('reset-button').classList.remove('hidden');
+
+                let stepIndex = 0;
+                
+                function nextStep() {
+                    if (stepIndex >= scenario.steps.length) {
+                        clearInterval(currentAnimation);
+                        return;
+                    }
+
+                    const step = scenario.steps[stepIndex];
+                    
+                    // Highlight node
+                    const nodeEl = document.getElementById(`node-${step.nodeId}`);
+                    if (nodeEl) {
+                        nodeEl.classList.add('highlight-path');
+                    }
+                    
+                    // Add text
+                    const stepEl = document.createElement('div');
+                    stepEl.className = 'p-4 bg-gray-100 rounded-lg opacity-0 transform translate-y-2 transition-all duration-500';
+                    stepEl.innerHTML = step.text;
+                    simulationStepsContainer.appendChild(stepEl);
+                    
+                    setTimeout(() => {
+                         stepEl.style.opacity = 1;
+                         stepEl.style.transform = 'translateY(0)';
+                    }, 100);
+
+                    stepIndex++;
+                }
+                
+                nextStep(); // First step immediately
+                currentAnimation = setInterval(nextStep, 2500);
+            }
+
+            function resetHighlights() {
+                if (currentAnimation) clearInterval(currentAnimation);
+                document.querySelectorAll('.highlight-path').forEach(el => el.classList.remove('highlight-path'));
+                
+                const simulationPanel = document.getElementById('simulation-panel');
+                simulationPanel.style.opacity = 0;
+                simulationPanel.style.transform = 'translateY(4px)';
+
+                document.getElementById('reset-button').classList.add('hidden');
+            }
+
+            document.querySelectorAll('#scenario-buttons button[data-scenario]').forEach(button => {
+                button.addEventListener('click', () => {
+                    runSimulation(button.dataset.scenario);
+                });
+            });
+            
+            document.getElementById('reset-button').addEventListener('click', resetHighlights);
+
+
+            // Initial setup
+            setupMindmap();
+            window.addEventListener('resize', () => {
+                // Debounce resize
+                setTimeout(() => {
+                    setupMindmap();
+                }, 250);
+            });
+        });
+    </script>
+</body>
+</html>
